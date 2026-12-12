@@ -11,7 +11,7 @@ set -e  # Exit on error
 # Check Python
 echo "📝 Checking prerequisites..."
 if ! command -v python3 &> /dev/null; then
-    echo "❌ Python 3 not found. Please install Python 3.10 or higher."
+    echo "❌ Python 3 not found. Use Python 3.12 for the web app."
     exit 1
 fi
 
@@ -101,7 +101,7 @@ echo "======================================"
 echo ""
 
 echo "Set LOCAL_ROOT in backend/.env to an existing directory, then run ./start.sh."
-echo "Dropbox mode needs a Dropbox access token only when you choose it."
+echo "For Dropbox mode, see docs/web-app.md for access tokens or automatic renewal."
 
 echo ""
 echo "For more information, see SETUP.md"

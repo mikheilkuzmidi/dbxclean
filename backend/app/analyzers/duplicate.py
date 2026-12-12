@@ -82,7 +82,7 @@ class DuplicateDetector:
             ],
             "file_count": len(files),
             "total_size": total_size,
-            "space_can_save": total_size - files[0].size,
+            "extra_copy_bytes": total_size - files[0].size,
             "recommended_keep": recommended,
         }
 
@@ -102,10 +102,9 @@ class DuplicateDetector:
             func.coalesce(func.sum(DuplicateGroup.total_size), 0),
             func.coalesce(func.sum(DuplicateGroup.total_size / DuplicateGroup.file_count), 0),
         ).one()
-        wasted_bytes = int(total - retained)
+        extra_copy_bytes = int(total - retained)
         return {
             "duplicate_groups": count,
             "total_duplicate_files": files,
-            "space_wasted_bytes": wasted_bytes,
-            "space_wasted_gb": round(wasted_bytes / (1024 ** 3), 2),
+            "extra_copy_bytes": extra_copy_bytes,
         }

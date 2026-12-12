@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { getFiles, getNamingSuggestions, renameFiles, formatBytes } from '../api';
+import { getFiles, getNamingSuggestions, renameFiles } from '../api';
+import { formatBytes } from '../review';
 
 function Files() {
   const [files, setFiles] = useState([]);

@@ -2,6 +2,8 @@
 
 Both interfaces require a review and confirmation before they move a file. They keep a recommended copy from each reviewed exact duplicate group. The web app also protects the recommended image in a similar-image group. The server checks these rules again when it receives a request, so changing a browser checkbox or calling the API directly cannot bypass them.
 
+Sizes count logical file bytes. One copy per exact group is excluded. Hard links or shared storage can make these totals differ from physical disk use. Quarantine keeps the data on disk. Dropbox quota changes are not measured. Similar-image sizes are separate because those files can also appear in exact groups.
+
 ## Command line interface
 
 The CLI compares local file contents using SHA-256 after filtering by size. It chooses one copy to keep by path depth, modification time, and name. Selected extras move into `.dbxclean-quarantine` under the chosen root. The log records each original and quarantine path. Restore them with `dbxclean --restore /path/to/chosen/directory`. If the original path already exists, restore stops rather than replacing it.

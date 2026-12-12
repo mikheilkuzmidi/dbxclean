@@ -1,54 +1,76 @@
 # dbxclean
 
-dbxclean finds exact duplicate files and lets you review what to set aside. It has a keyboard driven command line interface for local files and a web app for Dropbox or local folders.
+dbxclean finds exact duplicates and lets you review what to set aside. Use the keyboard-driven CLI for local files or the web app for local folders and Dropbox.
 
-![Directory selection, duplicate review, quarantine, and restore](docs/dbxclean.gif)
-
-The recording shows a local run: 28 files in five duplicate groups, a review, a move into quarantine, and restoration to the original paths.
+The **Extra copies** total excludes one file per exact duplicate group. Three identical 10 MiB files count as 20 MiB of extra copies. Moving them into local quarantine frees no disk space. Dropbox recovery follows the account's retention period. dbxclean does not measure changes in Dropbox quota.
 
 ## Command line interface
 
-The CLI needs Python 3.10 or newer and only uses the standard library at runtime.
+Use Python 3.10 or newer in a macOS or Linux terminal. The CLI has no third-party runtime dependencies. With Git installed, choose one of these commands to install directly from the repository.
+
+With [pipx](https://pipx.pypa.io/)
 
 ```bash
-python3 -m pip install -e .
-dbxclean
+pipx install 'git+https://github.com/mikheilkuzmidi/dbxclean.git'
 ```
 
-Choose a directory with the arrow keys and Enter. Press Space to select duplicate groups, then confirm the move. No file moves during scanning or review. The CLI groups byte identical files using SHA-256, with size as a fast first check. It always leaves one deterministic copy in place and moves selected extras into `.dbxclean-quarantine` under the chosen directory. It logs each move.
+With [uv](https://docs.astral.sh/uv/guides/tools/)
+
+```bash
+uv tool install 'git+https://github.com/mikheilkuzmidi/dbxclean.git'
+```
+
+Run `dbxclean` in a terminal. If your shell cannot find it, run `pipx ensurepath` or `uv tool update-shell` for the installer you used and reopen the terminal.
+
+![Directory selection, duplicate review, quarantine, and restore](docs/dbxclean.gif)
+
+The recording shows a local run with 28 files in five duplicate groups. The current CLI labels the size of extra copies and uses binary units.
+
+Choose a directory with the arrow keys and Enter. The CLI checks sizes before comparing SHA-256 hashes. Press Space to select groups, then Enter to review the move. Scanning and review leave every file in place. After confirmation, the CLI keeps one deterministic copy in each group, moves the selected extras into `.dbxclean-quarantine` under the chosen directory and logs each move.
 
 ```bash
 dbxclean --restore /path/to/chosen/directory
 ```
 
-With no directory argument, `--restore` uses the current directory. Restoration refuses to overwrite a path that now exists.
+With no directory argument, `--restore` uses the current directory. Restoration refuses to overwrite an occupied path.
 
 ## Web app
 
-The web app uses FastAPI and React. In Dropbox mode, the default scan reads paginated file metadata and compares Dropbox content hashes. It does not download file contents for exact duplicate detection. Similar image analysis is optional and reads image data or thumbnails. In local mode, the scan reads local files to calculate content hashes. Results are stored in SQLite and duplicate groups are paginated in the browser.
+The React and FastAPI app scans a local folder without credentials or connects to Dropbox with a single access token or [automatic renewal](docs/web-app.md#automatic-renewal). The default Dropbox scan compares content hashes from paginated metadata without downloading file contents. Local scans read file contents. Optional similar-image analysis reads images or thumbnails. Similar images can overlap exact duplicates, so their sizes are reported separately.
 
-A confirmed cleanup of a reviewed file moves it into recovery. Dropbox mode uses Dropbox Deleted files and can restore a recorded revision while it remains within the account's retention period. Local mode moves the file into `.dbxclean-quarantine/web` and restores it from there. The server checks current metadata, rejects stale or unrelated selections, protects recommended files, and refuses to overwrite a destination during rename or restore. The old `/api/delete` route uses this same recovery flow.
+**Duplicates** shows the recommended copy, file paths and the size of your selection. Review the selection before confirming a move. The server rejects stale, unrelated or protected files.
 
-See [web setup](docs/web-app.md), [local mode](LOCAL_MODE.md), and [safety rules](SAFETY.md).
+![Duplicates page with five groups, protected copies and four selected files totalling 5.36 MiB](docs/duplicates.png)
+
+**Recovery** restores selected files to their original paths without overwriting existing files. Local files stay in `.dbxclean-quarantine/web`. Dropbox stores deleted files for a limited time and restores a recorded revision while available.
+
+![Recovery page with two files selected for restoration](docs/recovery.png)
+
+See [web setup](docs/web-app.md), [local mode](LOCAL_MODE.md) and [safety rules](SAFETY.md).
 
 ## Verification
 
-The tests use disposable local files and a simulated Dropbox client. No Dropbox app, token, or personal files are needed.
+Use Python 3.12 and Node.js 24 for the full suite. From the repository root, run the following in a virtual environment.
 
 ```bash
-python3 -m pip install -e .
-python3 -m pip install -r backend/requirements.txt pytest
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r backend/requirements.txt pytest
 npm --prefix frontend ci
 ./verify.sh
 ```
 
-The separate 700,000-entry synthetic scan can be run with:
+The script runs the CLI and backend tests, frontend lint, frontend tests and the production build. Run the separate 700,000-entry synthetic metadata scan with the same environment.
 
 ```bash
-PYTHONPATH=src python3 -m backend.tests.large_scan_check
+PYTHONPATH=src python -m backend.tests.large_scan_check
 ```
 
-The credential-free checks do not verify an operation against a live Dropbox account.
+Tests use disposable files and simulated responses, including the Dropbox SDK's token exchange. They do not exercise a live Dropbox account.
+
+## CI and releases
+
+Branch pushes and pull requests run the full suite, the large scan, a Python 3.10 CLI check and package checks. A new stable version tag matching `pyproject.toml` runs the same checks before creating a GitHub Release with the CLI wheel and source distribution. See [release checks and procedure](docs/releases.md).
 
 ## License
 

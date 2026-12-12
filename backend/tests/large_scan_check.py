@@ -1,6 +1,7 @@
 """Run separately to exercise a 700,000-file metadata scan without credentials."""
 
 import resource
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -62,10 +63,13 @@ def main_check():
                 assert job.status == "completed", job.error_message
                 assert job.processed_files == COUNT
                 assert job.duplicates_found == 1
+                assert job.extra_copy_bytes == 8
                 assert db.query(FileMetadata).count() == COUNT
                 assert db.query(DuplicateGroup).count() == 1
                 assert db.query(ScanSeen).count() == 0
-            peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024)
+            # macOS returns bytes, Linux returns KiB.
+            divisor = 1024 ** 2 if sys.platform == "darwin" else 1024
+            peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / divisor
             print(f"PASS: {COUNT:,} entries, {duration:.1f}s, peak RSS {peak:.1f} MiB")
         finally:
             database.SessionLocal = old_factory

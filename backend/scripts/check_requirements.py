@@ -10,8 +10,8 @@ import subprocess
 def check_python_version():
     """Check Python version"""
     version = sys.version_info
-    if version.major < 3 or (version.major == 3 and version.minor < 10):
-        print(f"❌ Python 3.10+ required, found {version.major}.{version.minor}.{version.micro}")
+    if version[:2] not in {(3, 11), (3, 12)}:
+        print(f"❌ Use Python 3.12 for the pinned backend, found {version.major}.{version.minor}.{version.micro}")
         return False
     print(f"✅ Python {version.major}.{version.minor}.{version.micro}")
     return True
@@ -71,11 +71,15 @@ def check_env_file():
                 return False
             print(f"✅ Local root: {root}")
         elif mode == 'dropbox':
-            token = os.getenv('DROPBOX_ACCESS_TOKEN')
-            if not token or token.startswith('your_'):
-                print("❌ Set DROPBOX_ACCESS_TOKEN for Dropbox mode")
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+            from app.config import settings
+            try:
+                credentials = settings.dropbox_credentials()
+            except ValueError as exc:
+                print(f"❌ {exc}")
                 return False
-            print("✅ Dropbox access token configured")
+            mode = "automatic renewal" if "oauth2_refresh_token" in credentials else "access token"
+            print(f"✅ Dropbox configured ({mode})")
         else:
             print("❌ STORAGE_MODE must be local or dropbox")
             return False
@@ -127,7 +131,7 @@ def main():
         if not env_ok:
             print(f"\nConfigure environment:")
             print(f"  cp .env.example .env")
-            print(f"  # Set LOCAL_ROOT for local mode, or set a token for Dropbox mode")
+            print(f"  # Set LOCAL_ROOT for local mode, or configure Dropbox credentials")
 
         return 1
 

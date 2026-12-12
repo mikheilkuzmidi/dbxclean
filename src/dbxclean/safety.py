@@ -89,7 +89,8 @@ class DuplicateGroup:
         return [p for p in self.paths if p != keeper]
 
     @property
-    def reclaimable_bytes(self) -> int:
+    def extra_copy_bytes(self) -> int:
+        """Logical size of every copy except the keeper, including hard links."""
         return sum(self._sizes.get(p, 0) for p in self.removable)
 
 
@@ -235,5 +236,5 @@ def find_duplicates(root: Path, *, skip_hidden: bool = True) -> list[DuplicateGr
             if len(paths) > 1:
                 groups.append(DuplicateGroup(digest=digest, paths=sorted(paths)))
 
-    groups.sort(key=lambda g: g.reclaimable_bytes, reverse=True)
+    groups.sort(key=lambda g: g.extra_copy_bytes, reverse=True)
     return groups

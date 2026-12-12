@@ -1,10 +1,15 @@
 """Database models"""
 
 from sqlalchemy import Column, String, Integer, Float, DateTime, Boolean, Text, JSON, ForeignKey
-from sqlalchemy.ext.declarative import declarative_base
-from datetime import datetime
+from sqlalchemy.orm import declarative_base
+from datetime import datetime, timezone
 
 Base = declarative_base()
+
+
+def utc_now() -> datetime:
+    """Keep the SQLite schema's naive UTC timestamps."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class FileMetadata(Base):
@@ -31,12 +36,12 @@ class FileMetadata(Base):
     rev = Column(String)
 
     # Analysis metadata
-    last_analyzed = Column(DateTime, default=datetime.utcnow)
+    last_analyzed = Column(DateTime, default=utc_now)
     suggested_name = Column(String, nullable=True)
     tags = Column(JSON, nullable=True)
 
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 class DuplicateGroup(Base):
@@ -50,8 +55,8 @@ class DuplicateGroup(Base):
     file_count = Column(Integer)
     recommended_keep = Column(String, nullable=True)  # Path of recommended file to keep
 
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 class SimilarGroup(Base):
@@ -64,8 +69,8 @@ class SimilarGroup(Base):
     similarity_scores = Column(JSON)  # Similarity scores for each pair
     best_quality_path = Column(String, nullable=True)  # Path of highest quality image
 
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 class AnalysisJob(Base):
@@ -82,13 +87,14 @@ class AnalysisJob(Base):
     # Results summary
     duplicates_found = Column(Integer, default=0)
     similar_groups_found = Column(Integer, default=0)
-    space_can_save = Column(Integer, default=0)
+    # Reuse the original column so existing SQLite databases still open.
+    extra_copy_bytes = Column("space_can_save", Integer, default=0)
 
     error_message = Column(Text, nullable=True)
 
     started_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
 
 class ScanSeen(Base):
@@ -112,5 +118,5 @@ class RecoveryRecord(Base):
     size = Column(Integer, nullable=True)
     status = Column(String, nullable=False, default="pending")
     error = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
     restored_at = Column(DateTime, nullable=True)

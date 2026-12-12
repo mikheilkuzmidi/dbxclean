@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from dbxclean import keys
-from dbxclean.safety import DuplicateGroup, Quarantine, find_duplicates
+from dbxclean.safety import DuplicateGroup
 
 RESET = "\033[0m"
 DIM = "\033[2m"
@@ -21,11 +21,11 @@ RED = "\033[31m"
 
 def human(size: int) -> str:
     value = float(size)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if value < 1024 or unit == "TB":
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
             return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
         value /= 1024
-    return f"{value:.1f} TB"
+    return f"{value:.1f} TiB"
 
 
 def clear() -> None:
@@ -81,8 +81,8 @@ def review_groups(groups: list[DuplicateGroup], root: Path) -> set[int]:
     index = 0
     while True:
         clear()
-        total = sum(groups[i].reclaimable_bytes for i in selected)
-        banner(f"{len(groups)} duplicate groups found, {len(selected)} selected, {human(total)} reclaimable")
+        total = sum(groups[i].extra_copy_bytes for i in selected)
+        banner(f"{len(groups)} groups, {len(selected)} selected, {human(total)} to move")
 
         window = groups[max(0, index - 4) : index + 5]
         offset = max(0, index - 4)
@@ -90,7 +90,7 @@ def review_groups(groups: list[DuplicateGroup], root: Path) -> set[int]:
             marker = f"{CYAN}>{RESET}" if i == index else " "
             box = f"{GREEN}[x]{RESET}" if i in selected else "[ ]"
             keeper = group.keeper.relative_to(root)
-            print(f"  {marker} {box} {len(group.paths)} copies, {human(group.reclaimable_bytes)} reclaimable")
+            print(f"  {marker} {box} {len(group.paths)} copies, {human(group.extra_copy_bytes)} in extra copies")
             print(f"        {GREEN}keep{RESET}  {keeper}")
             for path in group.removable[:3]:
                 print(f"        {YELLOW}move{RESET}  {path.relative_to(root)}")
@@ -121,11 +121,12 @@ def confirm(count: int, size: int) -> bool:
     the interface cannot move anything.
     """
     choice = menu(
-        f"Move {count} files into quarantine, reclaiming {human(size)}?",
+        f"Move {count} {'file' if count == 1 else 'files'} ({human(size)}) into quarantine?",
         [
             ("No, leave everything where it is", "nothing is moved"),
-            ("Yes, move them into quarantine", "reversible, originals are not deleted"),
+            ("Yes, move them into quarantine", "files stay on disk and can be restored"),
         ],
+        footer="Quarantine does not free disk space.",
     )
     return choice == 1
 

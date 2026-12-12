@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { getDuplicates, trashFiles, formatBytes, getImageUrl } from '../api';
+import { getDuplicates, trashFiles, getImageUrl } from '../api';
+import { formatBytes, recoveryNote, selectionSize } from '../review';
 
-function Duplicates() {
+function Duplicates({ local }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedFiles, setSelectedFiles] = useState({});
@@ -19,7 +20,7 @@ function Duplicates() {
       setData(previous => nextOffset ? { ...result, groups: [...(previous?.groups || []), ...result.groups] } : result);
       setOffset(nextOffset);
 
-      // Pre-select files to delete (all except recommended)
+      // Pre-select files to review (all except recommended)
       const selected = {};
       result.groups?.forEach(group => {
         group.files.forEach(file => {
@@ -78,7 +79,7 @@ function Duplicates() {
           `Recovery move completed:\n\n` +
           `Moved: ${result.trashed_count} files\n` +
           `❌ Failed: ${result.failed_count} files\n\n` +
-          `Check the console for details about failed deletions.`
+          `Check the console for details about failed moves.`
         );
         console.error('Failed moves:', result.failed);
       } else {
@@ -122,18 +123,16 @@ function Duplicates() {
   }
 
   const selectedCount = Object.values(selectedFiles).filter(Boolean).length;
-  const selectedSize = data.groups.reduce((total, group) => {
-    return total + group.files.reduce((sum, file) => {
-      return sum + (selectedFiles[file.path] ? file.size : 0);
-    }, 0);
-  }, 0);
+  const selectedSize = selectionSize(data.groups, selectedFiles);
 
   return (
     <div>
       <div className="page-header">
         <h1>Duplicate Files</h1>
         <p className="text-secondary">
-          Found {data.stats.duplicate_groups} groups with {data.stats.total_duplicate_files} duplicate files
+          {data.stats.duplicate_groups} {data.stats.duplicate_groups === 1 ? 'group' : 'groups'}
+          {' · '}
+          {data.stats.total_duplicate_files} {data.stats.total_duplicate_files === 1 ? 'extra copy' : 'extra copies'}
         </p>
       </div>
 
@@ -141,10 +140,11 @@ function Duplicates() {
       <div className="card mb-4">
         <div className="flex justify-between items-center">
           <div>
-            <h3>Space Wasted: {formatBytes(data.stats.space_wasted_bytes)}</h3>
+            <h3>{formatBytes(data.stats.extra_copy_bytes)} in extra copies</h3>
             <p className="text-small text-secondary">
-              {selectedCount} files selected ({formatBytes(selectedSize)})
+              {selectedCount} selected ({formatBytes(selectedSize)})
             </p>
+            <div className="text-small text-secondary">{recoveryNote(local)}</div>
           </div>
           <button
             className="btn-danger"
@@ -163,7 +163,7 @@ function Duplicates() {
             <div>
               <h4>{group.file_count} identical files</h4>
               <p className="text-small text-secondary">
-                {formatBytes(group.total_size)} total • {formatBytes(group.space_can_save)} in extra copies
+                {formatBytes(group.total_size)} total • {formatBytes(group.extra_copy_bytes)} in extra copies
               </p>
             </div>
           </div>
@@ -185,6 +185,7 @@ function Duplicates() {
                 )}
                 <input
                   type="checkbox"
+                  aria-label={file.path}
                   checked={selectedFiles[file.path] || false}
                   onChange={() => toggleFileSelection(file.path)}
                   disabled={file.is_recommended}
@@ -234,14 +235,14 @@ function Duplicates() {
                 border: '2px solid var(--accent-red)'
               }}>
                 <p className="text-small" style={{ color: 'var(--accent-red)', fontWeight: 600 }}>
-                  These files can be restored from the Recovery page.
+                  Use the Recovery page to restore files to unoccupied paths.
                 </p>
                 <p className="text-small mt-2">
-                  Dropbox recovery lasts for your account retention period. Local files remain in quarantine.
+                  {recoveryNote(local)}
                 </p>
                 {selectedCount > 20 && (
                   <p className="text-small mt-2" style={{ color: 'var(--accent-yellow)', fontWeight: 600 }}>
-                    ⚠️ Large deletion: {selectedCount} files
+                    ⚠️ Large selection: {selectedCount} files
                   </p>
                 )}
               </div>

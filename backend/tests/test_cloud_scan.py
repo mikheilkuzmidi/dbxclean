@@ -14,7 +14,7 @@ from backend.app.dropbox_client import DropboxClient
 from backend.app.models import AnalysisJob, Base, DuplicateGroup, FileMetadata
 
 
-def test_dropbox_folder_listing_uses_all_metadata_pages():
+def test_dropbox_folder_listing_uses_all_metadata_pages(monkeypatch):
     modified = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
     def file(name, path, content_hash):
@@ -46,8 +46,8 @@ def test_dropbox_folder_listing_uses_all_metadata_pages():
                 has_more=False,
             )
 
-    client = DropboxClient.__new__(DropboxClient)
-    client.dbx = FakeSdk()
+    monkeypatch.setattr("dropbox.Dropbox", lambda **kwargs: FakeSdk())
+    client = DropboxClient("pagination-test-token")
     entries = client.list_folder("", recursive=True)
 
     assert [entry["path"] for entry in entries] == [
