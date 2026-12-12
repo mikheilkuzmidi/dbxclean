@@ -2,6 +2,7 @@
 
 from io import BytesIO
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -42,6 +43,18 @@ def scan(client, images=False):
     job = client.get(f"/api/jobs/{result.json()['job_id']}").json()
     assert job["status"] == "completed", job
     return job
+
+
+def test_httpx2_client_handles_a_scan_after_a_rejected_request(app_client):
+    client, root = app_client
+    (root / "notes.txt").write_text("local file")
+
+    with client.stream("POST", "/api/scan", json={"path": []}) as rejected:
+        assert isinstance(rejected, httpx2.Response)
+        assert rejected.status_code == 422
+
+    assert rejected.is_closed
+    assert scan(client)["processed_files"] == 1
 
 
 def test_local_scan_review_quarantine_and_restore(app_client):
@@ -173,7 +186,8 @@ def test_optional_image_analysis_and_recovery(app_client):
     assert result.json()["trashed_count"] == 1, result.text
     record = client.get("/api/recovery").json()["files"][0]
     assert client.post("/api/restore", json={"ids": [record["id"]], "confirm": True}).json()["restored_count"] == 1
-    assert Image.open(root / candidate.lstrip("/")).size == (32, 32)
+    with Image.open(root / candidate.lstrip("/")) as restored:
+        assert restored.size == (32, 32)
 
 
 def test_simulated_dropbox_pagination_cleanup_restore_and_failure(app_client, monkeypatch):
