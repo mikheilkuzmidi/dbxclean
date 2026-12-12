@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +43,17 @@ def content_hash(path: Path, chunk: int = 1 << 20) -> str:
     return digest.hexdigest()
 
 
+_COPY_NAME = re.compile(
+    r"(?:[ _-]copy(?: ?\d+)?|[ _-]?\(\d+\)|[ _-](?:backup|bak|old)(?: ?\d+)?|^copy of .+)$",
+    re.IGNORECASE,
+)
+
+
+def looks_like_copy(path: Path) -> bool:
+    """True for names a system or a person gives a second copy of a file."""
+    return bool(_COPY_NAME.search(path.stem))
+
+
 @dataclass
 class DuplicateGroup:
     """Files that share byte-identical contents."""
@@ -69,19 +82,28 @@ class DuplicateGroup:
         the first sibling was moved, part way through the very operation that
         depends on knowing which file to keep.
 
-        Deterministic on purpose: shallowest path, then oldest, then
-        alphabetical. A second run makes the same choice.
+        Deterministic on purpose: a name that does not look like a copy
+        ("photo copy.jpg", "report (1).pdf", "clip backup.mov"), then the
+        shallowest path, then oldest, then alphabetical. A second run makes the
+        same choice.
         """
         if self._keeper is None:
             self._keeper = sorted(
                 self.paths,
                 key=lambda p: (
+                    looks_like_copy(p),
                     len(p.parts),
                     p.stat().st_mtime if p.exists() else 0,
                     str(p),
                 ),
             )[0]
         return self._keeper
+
+    def choose_keeper(self, path: Path) -> None:
+        """Keep a different member of the group. Only paths in the group qualify."""
+        if path not in self.paths:
+            raise ValueError(f"{path} is not part of this group")
+        self._keeper = path
 
     @property
     def removable(self) -> list[Path]:
@@ -213,14 +235,25 @@ class Quarantine:
         return target, original
 
 
-def find_duplicates(root: Path, *, skip_hidden: bool = True) -> list[DuplicateGroup]:
+def find_duplicates(
+    root: Path,
+    *,
+    skip_hidden: bool = True,
+    progress: Callable[[str, int, int], None] | None = None,
+) -> list[DuplicateGroup]:
     """
     Group files under root by content.
 
     Size is compared first because it is free, and only files that agree on size
     are hashed. The quarantine directory is skipped so a second run does not
     rediscover what the first one set aside.
+
+    progress, when given, is called as ("listing", files_seen, 0) while the tree
+    is walked and ("hashing", files_hashed, files_to_hash) while contents are
+    compared.
     """
+    report = progress or (lambda stage, done, total: None)
+    seen = 0
     by_size: dict[int, list[Path]] = {}
     for dirpath, dirnames, filenames in os.walk(root):
         if QUARANTINE_DIRNAME in Path(dirpath).parts:
@@ -237,8 +270,15 @@ def find_duplicates(root: Path, *, skip_hidden: bool = True) -> list[DuplicateGr
                 by_size.setdefault(path.stat().st_size, []).append(path)
             except OSError:
                 continue
+            seen += 1
+            if seen % 250 == 0:
+                report("listing", seen, 0)
+    report("listing", seen, 0)
 
     groups: list[DuplicateGroup] = []
+    to_hash = sum(len(c) for size, c in by_size.items() if size and len(c) > 1)
+    hashed = 0
+    report("hashing", 0, to_hash)
     for size, candidates in by_size.items():
         if size == 0 or len(candidates) < 2:
             continue
@@ -248,6 +288,9 @@ def find_duplicates(root: Path, *, skip_hidden: bool = True) -> list[DuplicateGr
                 by_digest.setdefault(content_hash(path), []).append(path)
             except OSError:
                 continue
+            finally:
+                hashed += 1
+                report("hashing", hashed, to_hash)
         for digest, paths in by_digest.items():
             if len(paths) > 1:
                 groups.append(DuplicateGroup(digest=digest, paths=sorted(paths)))

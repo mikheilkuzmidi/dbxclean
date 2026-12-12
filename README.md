@@ -24,9 +24,11 @@ Run `dbxclean` in a terminal. If your shell cannot find it, run `pipx ensurepath
 
 ![Directory selection, duplicate review, quarantine, and restore](docs/dbxclean.gif)
 
-The recording shows a local run with 28 files in five duplicate groups. The current CLI labels the size of extra copies and uses binary units.
+The recording shows a real terminal and a disposable folder of 28 files in five duplicate groups.
 
-Choose a directory with the arrow keys and Enter. The CLI checks sizes before comparing SHA-256 hashes. Press Space to select groups, then Enter to review the move. Scanning and review leave every file in place. After confirmation, the CLI keeps one deterministic copy in each group, moves the selected extras into `.dbxclean-quarantine` under the chosen directory and logs each move.
+Choose a directory with the arrow keys. Right opens a folder, Left goes up, and Enter on **Scan this folder** starts the scan. The CLI checks sizes before comparing SHA-256 hashes. Press Space to select groups or `a` to select every group, then Enter to review the move. Left and Right choose which copy of the highlighted group is kept. Esc goes back a step. Scanning and review leave every file in place.
+
+By default each group keeps the copy whose name does not look like a duplicate, such as `photo copy.jpg`, `report (1).pdf` or `clip backup.mov`, then the shallowest path. The confirmation lists the files that will move. After confirmation, the CLI moves the selected extras into `.dbxclean-quarantine` under the chosen directory and logs each move.
 
 ```bash
 dbxclean --restore /path/to/chosen/directory
