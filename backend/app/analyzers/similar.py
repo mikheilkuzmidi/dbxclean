@@ -172,8 +172,8 @@ class SimilarImageDetector:
 
         total_similar = sum(len(g.file_paths) - 1 for g in groups)  # Exclude best quality
 
-        # Calculate potential space savings (keep best, delete others)
-        total_space_can_save = 0
+        # These images can overlap exact duplicates and can differ in content.
+        other_image_bytes = 0
         for group in groups:
             file_paths = group.file_paths
             best_path = group.best_quality_path
@@ -182,13 +182,12 @@ class SimilarImageDetector:
                 if path != best_path:
                     file = self.db.query(FileMetadata).filter(FileMetadata.path == path).first()
                     if file:
-                        total_space_can_save += file.size
+                        other_image_bytes += file.size
 
         return {
             "similar_groups": len(groups),
             "total_similar_files": total_similar,
-            "space_can_save_bytes": total_space_can_save,
-            "space_can_save_gb": round(total_space_can_save / (1024 ** 3), 2),
+            "other_image_bytes": other_image_bytes,
         }
 
     def merge_similar_with_duplicates(self, duplicate_groups: List[Dict]) -> List[Dict]:

@@ -6,11 +6,19 @@ build-backend = "setuptools.build_meta"
 name = "dbxclean"
 version = "0.2.0"
 description = "Find duplicate files and set them aside safely, with a keyboard driven interface"
+readme = "README.md"
 requires-python = ">=3.10"
+classifiers = [
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3 :: Only",
+]
 authors = [{ name = "Mikheil Kuzmidi" }]
 # No dependencies on purpose. The interface is built on termios, which is in
-# the standard library, so this installs and runs with nothing to fetch.
+# the standard library, so no third-party libraries are needed at runtime.
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/mikheilkuzmidi/dbxclean"
 
 [project.scripts]
 dbxclean = "dbxclean.cli:main"

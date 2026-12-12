@@ -31,6 +31,8 @@ function App() {
     }
   };
 
+  const local = connection?.account_id === 'local';
+
   if (loading) {
     return (
       <div className="loading-screen">
@@ -58,7 +60,7 @@ function App() {
         <nav className="sidebar">
           <div className="sidebar-header">
             <h2>dbxclean</h2>
-            <p className="text-small text-secondary">{connection.name}</p>
+            <p className="text-small text-secondary">{local ? 'Local storage' : connection.name}</p>
           </div>
 
           <div className="sidebar-nav">
@@ -98,10 +100,10 @@ function App() {
         <main className="main-content">
           <Routes>
             <Route path="/" element={<Dashboard connection={connection} />} />
-            <Route path="/duplicates" element={<Duplicates />} />
-            <Route path="/similar" element={<Similar />} />
+            <Route path="/duplicates" element={<Duplicates local={local} />} />
+            <Route path="/similar" element={<Similar local={local} />} />
             <Route path="/files" element={<Files />} />
-            <Route path="/recovery" element={<Recovery />} />
+            <Route path="/recovery" element={<Recovery local={local} />} />
             <Route path="/settings" element={<Settings connection={connection} />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

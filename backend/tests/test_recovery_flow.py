@@ -283,3 +283,18 @@ def test_failed_scan_invalidates_review(app_client, monkeypatch):
     assert job["status"] == "failed"
     assert "Simulated listing failure" in job["error_message"]
     assert client.get("/api/duplicates").json()["groups"] == []
+
+
+def test_exact_bytes_exclude_keeper_and_do_not_double_count_similar_images(app_client):
+    client, root = app_client
+    for name in ["lake.png", "copy.png", "second-copy.png"]:
+        Image.new("RGB", (32, 32), (20, 110, 120)).save(root / name)
+    size = (root / "lake.png").stat().st_size
+    job = scan(client, images=True)
+    stats = client.get("/api/stats").json()
+    duplicates = client.get("/api/duplicates").json()
+    assert job["extra_copy_bytes"] == 2 * size
+    assert stats["similar"]["other_image_bytes"] == 2 * size
+    assert stats["duplicates"]["extra_copy_bytes"] == 2 * size
+    assert duplicates["groups"][0]["extra_copy_bytes"] == 2 * size
+    assert duplicates["groups"][0]["total_size"] == 3 * size

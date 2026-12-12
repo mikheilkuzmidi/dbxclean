@@ -109,3 +109,30 @@ def test_empty_files_are_left_alone(tmp_path: Path):
     (tmp_path / "x").write_text("")
     (tmp_path / "y").write_text("")
     assert find_duplicates(tmp_path) == [], "zero length files are not worth reclaiming"
+
+
+def test_review_counts_only_extra_copies_and_defaults_to_cancel(tree, monkeypatch, capsys):
+    from dbxclean import keys, tui
+
+    group = find_duplicates(tree)[0]
+    size = 2 * len(b"identical content here")
+    assert group.extra_copy_bytes == size
+    presses = iter([keys.SPACE, keys.ENTER, keys.ENTER])
+    monkeypatch.setattr(keys, "read_key", lambda: next(presses))
+    assert tui.review_groups([group], tree) == {0}
+    assert not tui.confirm(2, size)
+    output = capsys.readouterr().out
+    assert f"{size} B in extra copies" in output
+    assert f"{size} B to move" in output
+    assert "Quarantine does not free disk space" in output
+    assert "reclaim" not in output
+
+
+def test_binary_units():
+    from dbxclean.tui import human
+
+    assert human(1023) == "1023 B"
+    assert human(1024) == "1.0 KiB"
+    assert human(3 * 1024 ** 2 // 2) == "1.5 MiB"
+    assert human(1024 ** 3) == "1.0 GiB"
+    assert human(1024 ** 4) == "1.0 TiB"

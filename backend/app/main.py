@@ -17,7 +17,7 @@ from .config import settings
 from .database import get_db, init_db
 from .dropbox_client import DropboxClient
 from .local_client import LocalClient
-from .models import FileMetadata, AnalysisJob, DuplicateGroup, SimilarGroup, ScanSeen, RecoveryRecord
+from .models import FileMetadata, AnalysisJob, DuplicateGroup, SimilarGroup, ScanSeen, RecoveryRecord, utc_now
 from .analyzers.duplicate import DuplicateDetector
 from .analyzers.similar import SimilarImageDetector
 from .analyzers.quality import ImageQualityScorer
@@ -30,7 +30,7 @@ from .validators import (
     validate_limit_offset
 )
 
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, field_validator
 
 
 # Rate limiting configuration for Dropbox API
@@ -110,7 +110,7 @@ class ScanRequest(BaseModel):
     recursive: bool = True
     analyze_images: bool = False
 
-    @validator('path')
+    @field_validator('path')
     def validate_path_field(cls, v):
         return validate_dropbox_path(v) if v else ""
 
@@ -119,7 +119,7 @@ class DeleteRequest(BaseModel):
     paths: List[str]
     confirm: bool = False  # Must be True to actually delete
 
-    @validator('paths')
+    @field_validator('paths')
     def validate_paths_field(cls, v):
         return validate_file_paths(v)
 
@@ -133,7 +133,7 @@ class RenameRequest(BaseModel):
     operations: List[Dict[str, str]]  # [{"from": "old_path", "to": "new_path"}]
     confirm: bool = False  # Must be True to actually rename
 
-    @validator('operations')
+    @field_validator('operations')
     def validate_ops_field(cls, v):
         return validate_rename_operations(v)
 
@@ -361,7 +361,7 @@ def get_job_status(job_id: int, db: Session = Depends(get_db)):
         "processed_files": job.processed_files,
         "duplicates_found": job.duplicates_found,
         "similar_groups_found": job.similar_groups_found,
-        "space_can_save": job.space_can_save,
+        "extra_copy_bytes": job.extra_copy_bytes,
         "error_message": job.error_message,
         "started_at": job.started_at.isoformat() if job.started_at else None,
         "completed_at": job.completed_at.isoformat() if job.completed_at else None,
@@ -652,7 +652,7 @@ async def restore_files(
                 is_image=client.is_image(metadata["name"]),
             ))
             row.status = "restored"
-            row.restored_at = datetime.utcnow()
+            row.restored_at = utc_now()
             db.commit()
             restored.append(row.original_path)
         except Exception as exc:
@@ -782,7 +782,7 @@ def run_scan_job(
 
     try:
         job.status = 'running'
-        job.started_at = datetime.utcnow()
+        job.started_at = utc_now()
         db.commit()
 
         quality_scorer = ImageQualityScorer()
@@ -905,13 +905,11 @@ def run_scan_job(
             db.query(SimilarGroup).delete()
             job.similar_groups_found = 0
 
-        # Calculate space savings
-        dup_stats = duplicate_detector.get_duplicate_stats()
-        similar_stats = similar_detector.get_similar_stats()
-        job.space_can_save = dup_stats['space_wasted_bytes'] + similar_stats['space_can_save_bytes']
+        # A similar image may also be an exact duplicate. Count exact copies once.
+        job.extra_copy_bytes = duplicate_detector.get_duplicate_stats()["extra_copy_bytes"]
 
         job.status = 'completed'
-        job.completed_at = datetime.utcnow()
+        job.completed_at = utc_now()
         job.progress = 100.0
 
     except Exception as e:

@@ -24,7 +24,7 @@ Usage:
 
 Nothing is ever deleted. Duplicates you select are moved into a quarantine
 directory beside the files, and every move is logged so it can be undone. One
-copy of every group is always kept.
+copy of every group is always kept. Quarantine does not free disk space.
 """
 
 
@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
 
             chosen = [groups[i] for i in sorted(selected)]
             count = sum(len(g.removable) for g in chosen)
-            size = sum(g.reclaimable_bytes for g in chosen)
+            size = sum(g.extra_copy_bytes for g in chosen)
 
             if not tui.confirm(count, size):
                 tui.clear()
@@ -100,8 +100,8 @@ def main(argv: list[str] | None = None) -> int:
 
             tui.clear()
             tui.banner("Done")
-            print(f"  {moved} files moved into {quarantine.dir}")
-            print(f"  One copy of every group was kept.")
+            print(f"  Moved {moved} {'file' if moved == 1 else 'files'} ({tui.human(size)}) into {quarantine.dir}")
+            print("  One copy of every group was kept. Quarantined files still occupy disk space.")
             print(f"  Log: {quarantine.oplog}")
             print(f"\n  Undo all of it with: dbxclean --restore {shlex.quote(str(root))}\n")
             return 0

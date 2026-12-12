@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { getStats, startScan, getJobStatus, formatBytes } from '../api';
+import { getStats, startScan, getJobStatus } from '../api';
+import { formatBytes, recoveryNote } from '../review';
 
 function Dashboard({ connection }) {
   const [stats, setStats] = useState(null);
@@ -111,7 +112,7 @@ function Dashboard({ connection }) {
             onChange={(event) => setAnalyzeImages(event.target.checked)}
             disabled={scanning}
           />
-          Also find similar images (downloads image data for analysis)
+          Also find similar images ({connection?.account_id === 'local' ? 'reads local images' : 'downloads image data'})
         </label>
 
         {scanError && (
@@ -172,15 +173,12 @@ function Dashboard({ connection }) {
         </div>
 
         <div className="stat-card">
-          <div className="stat-label">Duplicate Data</div>
+          <div className="stat-label">Extra Copies</div>
           <div className="stat-value" style={{ color: 'var(--accent-green)' }}>
-            {formatBytes(
-              (stats?.duplicates?.space_wasted_bytes || 0) +
-              (stats?.similar?.space_can_save_bytes || 0)
-            )}
+            {formatBytes(stats?.duplicates?.extra_copy_bytes || 0)}
           </div>
           <div className="text-small text-secondary">
-            Extra copy bytes and reviewed similar images
+            {recoveryNote(connection?.account_id === 'local')}
           </div>
         </div>
       </div>

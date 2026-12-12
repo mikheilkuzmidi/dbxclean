@@ -53,7 +53,7 @@ def validate_file_paths(paths: list) -> list:
     if len(paths) > 100:
         raise HTTPException(
             status_code=400,
-            detail=f"Too many files selected ({len(paths)}). Maximum 100 files per operation for safety. Please delete in smaller batches."
+            detail=f"Too many files selected ({len(paths)}). Maximum 100 files per operation for safety. Move files in smaller batches."
         )
 
     validated = []
@@ -69,7 +69,7 @@ def validate_file_paths(paths: list) -> list:
         if validated_path == '/':
             raise HTTPException(
                 status_code=400,
-                detail="Cannot delete root folder"
+                detail="Cannot move the root folder into recovery"
             )
 
         validated.append(validated_path)

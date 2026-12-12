@@ -49,37 +49,42 @@ function Settings({ connection }) {
             <div>LOCAL_ROOT=/absolute/path/to/files</div>
           </> : <>
             <div>STORAGE_MODE=dropbox</div>
-            <div>DROPBOX_ACCESS_TOKEN=your_token_here</div>
+            <div># Single access token</div>
+            <div>DROPBOX_ACCESS_TOKEN=</div>
+            <div className="mt-2"># Or use automatic renewal</div>
+            <div>DROPBOX_REFRESH_TOKEN=</div>
+            <div>DROPBOX_APP_KEY=</div>
+            <div>DROPBOX_APP_SECRET=</div>
           </>}
         </div>
       </div>
 
       {/* How to Get Token */}
       {!local && <div className="card mb-4">
-        <h3>How to Get Dropbox Access Token</h3>
+        <h3>Dropbox Authorization</h3>
         <ol style={{ marginLeft: '1.5rem', marginTop: '1rem' }}>
           <li style={{ marginBottom: '0.5rem' }}>
             Go to <a href="https://www.dropbox.com/developers/apps" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent-blue)' }}>Dropbox App Console</a>
           </li>
           <li style={{ marginBottom: '0.5rem' }}>
-            Create a new app with "Full Dropbox" access
+            Choose an app with access to the folders you want to scan.
           </li>
           <li style={{ marginBottom: '0.5rem' }}>
             Go to the "Permissions" tab and enable:
             <ul style={{ marginLeft: '1.5rem', marginTop: '0.25rem' }}>
+              <li>account_info.read</li>
               <li>files.metadata.read</li>
               <li>files.content.read</li>
               <li>files.content.write</li>
             </ul>
           </li>
           <li style={{ marginBottom: '0.5rem' }}>
-            Go to the "Settings" tab
+            For a single session, generate an access token under OAuth 2 in the app settings.
           </li>
           <li style={{ marginBottom: '0.5rem' }}>
-            Generate an access token under "OAuth 2" section
-          </li>
-          <li style={{ marginBottom: '0.5rem' }}>
-            Copy the token to your <code>.env</code> file
+            For automatic renewal, follow the offline OAuth steps in <code>docs/web-app.md</code>.
+            Set the refresh token, app key and app secret. Omit the secret for PKCE.
+            A configured refresh token takes precedence.
           </li>
         </ol>
       </div>}
@@ -101,7 +106,7 @@ function Settings({ connection }) {
           <div>
             <strong>MAX_FILE_SIZE_MB</strong>
             <p className="text-small text-secondary">
-              Maximum image file size to analyze (default: 100 MB)
+              Maximum image file size to analyze (default: 100 MiB)
             </p>
           </div>
           <div>

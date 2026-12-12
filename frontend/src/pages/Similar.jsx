@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { getSimilar, trashFiles, formatBytes, getImageUrl } from '../api';
+import { getSimilar, trashFiles, getImageUrl } from '../api';
+import { formatBytes, recoveryNote, selectionSize } from '../review';
 
-function Similar() {
+function Similar({ local }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedFiles, setSelectedFiles] = useState({});
@@ -17,7 +18,7 @@ function Similar() {
       const result = await getSimilar();
       setData(result);
 
-      // Pre-select files to delete (all except best quality)
+      // Pre-select files to review (all except best quality)
       const selected = {};
       result.groups?.forEach(group => {
         group.files.forEach(file => {
@@ -76,7 +77,7 @@ function Similar() {
           `Recovery move completed:\n\n` +
           `Moved: ${result.trashed_count} images\n` +
           `❌ Failed: ${result.failed_count} images\n\n` +
-          `Check the console for details about failed deletions.`
+          `Check the console for details about failed moves.`
         );
         console.error('Failed moves:', result.failed);
       } else {
@@ -126,11 +127,7 @@ function Similar() {
   }
 
   const selectedCount = Object.values(selectedFiles).filter(Boolean).length;
-  const selectedSize = data.groups.reduce((total, group) => {
-    return total + group.files.reduce((sum, file) => {
-      return sum + (selectedFiles[file.path] ? file.size : 0);
-    }, 0);
-  }, 0);
+  const selectedSize = selectionSize(data.groups, selectedFiles);
 
   return (
     <div>
@@ -145,10 +142,11 @@ function Similar() {
       <div className="card mb-4">
         <div className="flex justify-between items-center">
           <div>
-            <h3>Selected Copy Bytes: {formatBytes(data.stats.space_can_save_bytes)}</h3>
+            <h3>{formatBytes(data.stats.other_image_bytes)} excluding the best in each group</h3>
             <p className="text-small text-secondary">
-              {selectedCount} files selected ({formatBytes(selectedSize)})
+              {selectedCount} selected ({formatBytes(selectedSize)})
             </p>
+            <div className="text-small text-secondary">{recoveryNote(local)}</div>
           </div>
           <button
             className="btn-danger"
@@ -189,6 +187,7 @@ function Similar() {
                 )}
                 <input
                   type="checkbox"
+                  aria-label={file.path}
                   checked={selectedFiles[file.path] || false}
                   onChange={() => toggleFileSelection(file.path)}
                   disabled={file.is_best_quality}
@@ -249,17 +248,17 @@ function Similar() {
                 border: '2px solid var(--accent-red)'
               }}>
                 <p className="text-small" style={{ color: 'var(--accent-red)', fontWeight: 600 }}>
-                  These images can be restored from the Recovery page.
+                  Use the Recovery page to restore files to unoccupied paths.
                 </p>
                 <p className="text-small mt-2">
-                  Dropbox recovery lasts for your account retention period. Local images remain in quarantine.
+                  {recoveryNote(local)}
                 </p>
                 <p className="text-small mt-2" style={{ color: 'var(--accent-green)', fontWeight: 600 }}>
                   ✅ The best quality version of each image will be kept.
                 </p>
                 {selectedCount > 20 && (
                   <p className="text-small mt-2" style={{ color: 'var(--accent-yellow)', fontWeight: 600 }}>
-                    ⚠️ Large deletion: {selectedCount} images
+                    ⚠️ Large selection: {selectedCount} images
                   </p>
                 )}
               </div>

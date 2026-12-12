@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { getRecovery, restoreFiles, formatBytes } from '../api';
+import { getRecovery, restoreFiles } from '../api';
+import { formatBytes, recoveryNote } from '../review';
 
-function Recovery() {
+function Recovery({ local }) {
   const [files, setFiles] = useState([]);
   const [selected, setSelected] = useState({});
   const [error, setError] = useState('');
@@ -27,13 +28,11 @@ function Recovery() {
     setBusy(true);
     try {
       const result = await restoreFiles(ids, true);
-      if (result.failed_count) {
-        setError(result.failed.map(item => `${item.path}: ${item.error}`).join('\n'));
-      } else {
-        setError('');
-      }
       setSelected({});
       await load();
+      if (result.failed_count) {
+        setError(result.failed.map(item => `${item.path}: ${item.error}`).join('\n'));
+      }
     } catch (failure) {
       setError(failure.response?.data?.detail || failure.message);
     } finally {
@@ -50,7 +49,7 @@ function Recovery() {
       {error && <p role="alert" style={{ color: 'var(--accent-red)', whiteSpace: 'pre-wrap' }}>{error}</p>}
       <div className="card mb-4">
         <p className="text-small text-secondary">
-          Local files stay in quarantine. Dropbox files stay in Deleted files for your account retention period.
+          {recoveryNote(local)}
         </p>
         <button className="btn-primary" onClick={() => setShowConfirm(true)} disabled={busy || !Object.values(selected).some(Boolean)}>
           {busy ? 'Restoring...' : 'Restore Selected'}
@@ -59,7 +58,7 @@ function Recovery() {
       <div className="file-list">
         {files.length === 0 && <div className="empty-state">No files in recovery</div>}
         {files.map(file => (
-          <label className="file-item" key={file.id}>
+          <label className="file-item gap-4" key={file.id}>
             <input
               type="checkbox"
               checked={Boolean(selected[file.id])}
@@ -77,7 +76,7 @@ function Recovery() {
           <div className="modal" onClick={event => event.stopPropagation()}>
             <div className="modal-header"><h2>Confirm Restore</h2></div>
             <p>Restore {Object.values(selected).filter(Boolean).length} files to their original paths?</p>
-            <p className="text-secondary text-small mt-2">Restoration stops if the original path is occupied.</p>
+            <p className="text-secondary text-small mt-2">Files with occupied paths stay in recovery.</p>
             <div className="modal-footer">
               <button className="btn-secondary" onClick={() => setShowConfirm(false)}>Cancel</button>
               <button className="btn-primary" onClick={restore} disabled={busy}>Restore Files</button>
