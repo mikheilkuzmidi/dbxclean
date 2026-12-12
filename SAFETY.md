@@ -6,7 +6,7 @@ Sizes count logical file bytes. One copy per exact group is excluded. Hard links
 
 ## Command line interface
 
-The CLI compares local file contents using SHA-256 after filtering by size. It chooses one copy to keep by path depth, modification time, and name. Selected extras move into `.dbxclean-quarantine` under the chosen root. The log records each original and quarantine path. Restore them with `dbxclean --restore /path/to/chosen/directory`. If the original path already exists, restore stops rather than replacing it.
+The CLI compares local file contents using SHA-256 after filtering by size. It chooses one copy to keep by path depth, modification time, and name. Before each move the CLI rechecks both copies against the reviewed hash. Selected extras move into `.dbxclean-quarantine/files` under the chosen root, separate from the operation log. The log records each original and quarantine path. Restore them with `dbxclean --restore /path/to/chosen/directory`. If the original path already exists, restore stops rather than replacing it.
 
 ## Web app
 
@@ -16,7 +16,7 @@ Before moving a selected file, the API verifies that it still belongs to a revie
 
 In local mode, selected files move to `.dbxclean-quarantine/web` under the configured root. They still occupy disk space until the user manages that directory. The Recovery page moves them back, but never overwrites an existing destination.
 
-In Dropbox mode, the app calls Dropbox's delete operation, which places selected files in Dropbox Deleted files. The Recovery page uses the recorded revision to request restoration. Dropbox recovery is limited by the account's [file retention period](https://help.dropbox.com/account-settings/data-retention-policy). A file may become unrecoverable after that period. The app checks that the original path is free before restoration and reports any Dropbox error.
+In Dropbox mode, the app sends the reviewed revision with the delete request. Dropbox moves the file into Deleted files only if that revision still matches. If both the request and its follow-up check lose connectivity, open Recovery after reconnecting to check the pending move. The Recovery page uses the recorded revision to request restoration. Dropbox recovery is limited by the account's [file retention period](https://help.dropbox.com/account-settings/data-retention-policy). A file may become unrecoverable after that period. The app checks that the original path is free before restoration and reports any Dropbox error.
 
 Renames also require confirmation. The API verifies the source has not changed since the scan and rejects an existing destination.
 

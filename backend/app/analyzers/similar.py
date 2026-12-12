@@ -5,7 +5,7 @@ from PIL import Image
 from typing import List, Dict, Tuple, Optional
 from collections import defaultdict
 from sqlalchemy.orm import Session
-from ..models import FileMetadata, SimilarGroup
+from ..models import DuplicateGroup, FileMetadata, SimilarGroup
 from ..config import settings
 
 
@@ -82,6 +82,18 @@ class SimilarImageDetector:
 
         return similar_groups
 
+    def align_recommendations(self) -> None:
+        """Prefer the same path for byte-identical copies of the best image."""
+        self.db.flush()
+        overlaps = (
+            self.db.query(SimilarGroup, DuplicateGroup.recommended_keep)
+            .join(FileMetadata, SimilarGroup.best_quality_path == FileMetadata.path)
+            .join(DuplicateGroup, DuplicateGroup.group_hash == FileMetadata.content_hash)
+        )
+        for group, keeper in overlaps:
+            if keeper in group.file_paths:
+                group.best_quality_path = keeper
+
     def list_saved_groups(self) -> List[Dict]:
         """Return the groups produced by the last optional image scan."""
         result = []
@@ -92,10 +104,15 @@ class SimilarImageDetector:
                 .all()
             )
             if len(files) > 1 and group.best_quality_path in {file.path for file in files}:
+                keepers = {
+                    path for (path,) in self.db.query(DuplicateGroup.recommended_keep)
+                    .filter(DuplicateGroup.group_hash.in_([f.content_hash for f in files]))
+                }
                 data = self._create_similar_group(files)
                 data["best_quality_path"] = group.best_quality_path
                 for file in data["files"]:
                     file["is_best_quality"] = file["path"] == group.best_quality_path
+                    file["is_recommended"] = file["path"] in keepers
                 result.append(data)
         return result
 
@@ -164,6 +181,7 @@ class SimilarImageDetector:
             )
             self.db.add(db_group)
 
+        self.align_recommendations()
         self.db.commit()
 
     def get_similar_stats(self) -> Dict:

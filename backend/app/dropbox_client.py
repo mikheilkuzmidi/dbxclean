@@ -164,10 +164,12 @@ class DropboxClient:
                 return False
             raise DropboxRequestError("Could not check the Dropbox path.") from None
 
-    def delete_file(self, path: str) -> bool:
-        """Move a file into Dropbox Deleted files for its retention period."""
+    def delete_file(self, path: str, rev: str) -> bool:
+        """Only move the reviewed revision into Dropbox Deleted files."""
+        if not rev:
+            raise ValueError("Missing Dropbox revision. Scan the file again.")
         try:
-            self._call(self.dbx.files_delete_v2, path)
+            self._call(self.dbx.files_delete_v2, path, parent_rev=rev)
             return True
         except ApiError:
             raise DropboxRequestError("Dropbox error deleting file.") from None

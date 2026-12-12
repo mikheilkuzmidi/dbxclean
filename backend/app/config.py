@@ -1,6 +1,6 @@
 """Application configuration"""
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", validate_assignment=True, hide_input_in_errors=True
     )
+
+    @field_validator("storage_mode")
+    @classmethod
+    def validate_storage_mode(cls, value: str) -> str:
+        """Reject typos instead of using a different storage backend."""
+        mode = value.strip().lower()
+        if mode not in {"local", "dropbox"}:
+            raise ValueError("STORAGE_MODE must be local or dropbox")
+        return mode
 
     def dropbox_credentials(self, access_token: Optional[str] = None) -> dict[str, str]:
         """Validate only when Dropbox is selected. Never mix two grants."""

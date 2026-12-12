@@ -136,3 +136,82 @@ def test_binary_units():
     assert human(3 * 1024 ** 2 // 2) == "1.5 MiB"
     assert human(1024 ** 3) == "1.0 GiB"
     assert human(1024 ** 4) == "1.0 TiB"
+
+
+@pytest.mark.parametrize("changed", ["keeper", "extra"])
+def test_hold_rejects_changes_since_review(tree, changed):
+    group = find_duplicates(tree)[0]
+    extra = group.removable[0]
+    (group.keeper if changed == "keeper" else extra).write_bytes(b"new contents")
+    with pytest.raises(ValueError, match="changed"):
+        Quarantine(tree).hold(extra, digest=group.digest, keeper=group.keeper)
+    assert all(p.exists() for p in group.paths)
+
+
+def test_file_named_like_log_round_trips(tmp_path):
+    keeper = tmp_path / "kept.txt"
+    extra = tmp_path / "operations.jsonl"
+    for p in (keeper, extra):
+        p.write_bytes(b"original")
+    quarantine = Quarantine(tmp_path)
+    target = quarantine.hold(extra, digest=content_hash(extra), keeper=keeper)
+    assert target != quarantine.oplog
+    assert target.read_bytes() == b"original"
+    assert quarantine.restore_all() == [(target, extra)]
+    assert extra.read_bytes() == b"original"
+
+
+def test_hold_rolls_back_if_log_fails(tree, monkeypatch):
+    group = find_duplicates(tree)[0]
+    extra = group.removable[0]
+    quarantine = Quarantine(tree)
+
+    def fail(entry):
+        raise OSError("Log unavailable")
+
+    monkeypatch.setattr(quarantine, "_record", fail)
+    with pytest.raises(OSError, match="Log unavailable"):
+        quarantine.hold(extra, digest=group.digest, keeper=group.keeper)
+    assert content_hash(extra) == group.digest
+
+
+def test_restore_conflict_reports_error_and_keeps_quarantine(tree, capsys):
+    from dbxclean.cli import main
+
+    group = find_duplicates(tree)[0]
+    extra = group.removable[0]
+    target = Quarantine(tree).hold(extra, digest=group.digest, keeper=group.keeper)
+    extra.write_text("replacement")
+    assert main(["--restore", str(tree)]) == 1
+    assert "already exists" in capsys.readouterr().err
+    assert extra.read_text() == "replacement"
+    assert content_hash(target) == group.digest
+
+
+def test_restore_accepts_quarantine_paths_from_previous_versions(tmp_path):
+    import json
+
+    quarantine = Quarantine(tmp_path)
+    quarantine.dir.mkdir()
+    old_target = quarantine.dir / "held.txt"
+    old_target.write_bytes(b"original")
+    original = tmp_path / "held.txt"
+    quarantine.oplog.write_text(json.dumps({
+        "action": "quarantine", "from": str(original), "to": str(old_target),
+        "digest": content_hash(old_target),
+    }) + "\n")
+    assert quarantine.restore_all() == [(old_target, original)]
+    assert original.read_bytes() == b"original"
+
+
+def test_cli_rejects_symlinked_log(tree):
+    quarantine = Quarantine(tree)
+    quarantine.dir.mkdir()
+    other = tree / "other.txt"
+    other.write_text("keep")
+    quarantine.oplog.symlink_to(other)
+    group = find_duplicates(tree)[0]
+    with pytest.raises(ValueError, match="symlinks"):
+        quarantine.hold(group.removable[0], digest=group.digest, keeper=group.keeper)
+    assert other.read_text() == "keep"
+    assert all(p.exists() for p in group.paths)

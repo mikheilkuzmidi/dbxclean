@@ -194,3 +194,22 @@ def test_sdk_download_arguments_and_thumbnail_response(monkeypatch):
     assert client.download_file_partial("/file", 10, 4) == b"part"
     sdk.files_download.assert_called_once_with("/file", extra_headers={"Range": "bytes=10-13"})
     assert client.get_thumbnail("/lake.jpg") == b"thumb"
+
+
+def test_recovery_move_requires_reviewed_revision_on_the_wire(monkeypatch):
+    requests_sent = []
+
+    def send(session, request, **kwargs):
+        requests_sent.append((urlsplit(request.url).path, json.loads(request.body)))
+        return response(409, {"error": {".tag": "path_lookup", "path_lookup": {".tag": "not_found"}}})
+
+    monkeypatch.setattr(requests.Session, "send", send)
+    client = DropboxClient(ACCESS)
+    with pytest.raises(ValueError, match="revision"):
+        client.delete_file("/report.pdf", "")
+    assert not requests_sent
+    with pytest.raises(DropboxRequestError):
+        client.delete_file("/report.pdf", "a123456789")
+    assert requests_sent == [
+        ("/2/files/delete_v2", {"path": "/report.pdf", "parent_rev": "a123456789"})
+    ]

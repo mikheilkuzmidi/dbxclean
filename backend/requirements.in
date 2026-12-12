@@ -10,7 +10,7 @@ aiofiles==23.2.1
 python-multipart==0.0.32
 pydantic==2.14.1
 pydantic-settings==2.16.1
-httpx==0.26.0
+httpx2==2.18.1
 psutil==5.9.8
 rawpy==0.21.0
 starlette==1.10.0
