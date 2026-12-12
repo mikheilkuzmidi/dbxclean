@@ -509,6 +509,7 @@ def _refresh_review_groups(db: Session):
         group.file_paths = [p for p in group.file_paths if p in existing]
         if len(group.file_paths) < 2:
             db.delete(group)
+    SimilarImageDetector(db).align_recommendations()
     db.commit()
 
 
@@ -518,6 +519,7 @@ def _reconcile_recovery(db: Session, client, backend: str):
         RecoveryRecord.backend == backend,
         RecoveryRecord.status == "pending",
     ).all()
+    reconciled = False
     for row in pending:
         try:
             if client.path_exists(row.original_path):
@@ -526,10 +528,12 @@ def _reconcile_recovery(db: Session, client, backend: str):
                 continue
             row.status = "active"
             db.query(FileMetadata).filter(FileMetadata.path == row.original_path).delete()
+            reconciled = True
         except Exception as exc:
             logger.warning("Could not reconcile recovery record %s: %s", row.id, exc)
-    if pending:
+    if reconciled:
         db.commit()
+        _refresh_review_groups(db)
 
 
 @app.post("/api/trash")
@@ -559,6 +563,7 @@ async def trash_files(
         )
         db.add(record)
         db.commit()
+        remote_attempted = False
         try:
             # Check again immediately before the actual operation.
             current = client.get_file_metadata(path)
@@ -568,7 +573,8 @@ async def trash_files(
                 raise ValueError("File changed since scan")
             if backend == "dropbox":
                 await rate_limiter.wait_if_needed()
-                client.delete_file(path)
+                remote_attempted = True
+                client.delete_file(path, record.revision)
             else:
                 client.trash_file(path, token)
             record.status = "active"
@@ -578,18 +584,22 @@ async def trash_files(
         except Exception as exc:
             # A remote response can fail after the move happened. Keep the
             # recovery record discoverable when the source is now absent.
+            record.status = "failed"
             try:
-                moved_despite_error = not client.path_exists(path) and (
-                    backend == "dropbox" or client.recovery_exists(record.recovery_path)
-                )
+                if not client.path_exists(path) and (
+                    remote_attempted or (backend == "local" and client.recovery_exists(record.recovery_path))
+                ):
+                    record.status = "active"
             except Exception:
-                moved_despite_error = False
-            record.status = "active" if moved_despite_error else "failed"
+                # The move may have succeeded before connectivity was lost.
+                # Let Recovery check again when Dropbox becomes reachable.
+                if remote_attempted:
+                    record.status = "pending"
             record.error = str(exc)
-            if moved_despite_error:
+            if record.status == "active":
                 db.query(FileMetadata).filter(FileMetadata.path == path).delete()
             db.commit()
-            if moved_despite_error:
+            if record.status == "active":
                 moved.append(path)
             else:
                 failed.append({"path": path, "error": str(exc)})

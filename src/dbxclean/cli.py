@@ -51,7 +51,11 @@ def main(argv: list[str] | None = None) -> int:
         if args[0] != "--restore" or len(args) > 2:
             print(USAGE, file=sys.stderr)
             return 2
-        return run_restore(Path(args[1]) if len(args) == 2 else None)
+        try:
+            return run_restore(Path(args[1]) if len(args) == 2 else None)
+        except (OSError, ValueError) as exc:
+            print(f"Restore stopped. {exc}", file=sys.stderr)
+            return 1
     if args:
         print(USAGE, file=sys.stderr)
         return 2
@@ -116,9 +120,13 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+    except (OSError, ValueError) as exc:
+        print(f"Stopped. {exc}", file=sys.stderr)
+        print("Use dbxclean --restore to undo completed moves.", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         tui.clear()
-        print("Interrupted. No files were touched.")
+        print("Interrupted. Use dbxclean --restore to undo completed moves.")
         return 130
 
 

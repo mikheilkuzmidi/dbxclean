@@ -124,6 +124,7 @@ def test_interrupted_local_move_remains_recoverable(app_client):
 
     recovery = client.get("/api/recovery").json()["files"]
     assert [item["id"] for item in recovery] == [record_id]
+    assert client.get("/api/stats").json()["duplicates"]["extra_copy_bytes"] == 0
     restored = client.post("/api/restore", json={"ids": [record_id], "confirm": True})
     assert restored.json()["restored_count"] == 1, restored.text
     assert (root / candidate.lstrip("/")).read_bytes() == b"same"
@@ -202,6 +203,8 @@ def test_simulated_dropbox_pagination_cleanup_restore_and_failure(app_client, mo
         }
         deleted = {}
         fail_delete = False
+        lose_response = False
+        offline = False
         page_visits = 0
 
         def iter_folder(self, path, recursive):
@@ -234,12 +237,18 @@ def test_simulated_dropbox_pagination_cleanup_restore_and_failure(app_client, mo
             }
 
         def path_exists(self, path):
+            if self.offline:
+                raise TimeoutError("Offline")
             return path in self.active
 
-        def delete_file(self, path):
+        def delete_file(self, path, rev):
+            assert rev == self.active[path][1]
             if self.fail_delete:
                 raise RuntimeError("Simulated Dropbox failure")
             self.deleted[path] = self.active.pop(path)
+            if self.lose_response:
+                self.offline = True
+                raise TimeoutError("Response lost after move")
 
         def restore_file(self, path, rev):
             if path in self.active:
@@ -273,6 +282,20 @@ def test_simulated_dropbox_pagination_cleanup_restore_and_failure(app_client, mo
     restored = client.post("/api/restore", json={"ids": [record["id"]], "confirm": True})
     assert restored.json()["restored_count"] == 1, restored.text
     assert candidate in fake.active and candidate not in fake.deleted
+
+    # A timeout on both delete and the immediate status check must not lose
+    # the only recovery record for a move that completed on Dropbox.
+    fake.lose_response = True
+    uncertain = client.post("/api/trash", json={"paths": [candidate], "confirm": True})
+    assert uncertain.json()["failed_count"] == 1
+    assert candidate in fake.deleted
+    fake.offline = False
+    records = client.get("/api/recovery").json()["files"]
+    assert [item["path"] for item in records] == [candidate]
+    assert client.get("/api/stats").json()["duplicates"]["extra_copy_bytes"] == 0
+    restored = client.post("/api/restore", json={"ids": [records[0]["id"]], "confirm": True})
+    assert restored.json()["restored_count"] == 1
+    assert candidate in fake.active
 
 
 def test_failed_scan_invalidates_review(app_client, monkeypatch):
@@ -312,3 +335,72 @@ def test_exact_bytes_exclude_keeper_and_do_not_double_count_similar_images(app_c
     assert stats["duplicates"]["extra_copy_bytes"] == 2 * size
     assert duplicates["groups"][0]["extra_copy_bytes"] == 2 * size
     assert duplicates["groups"][0]["total_size"] == 3 * size
+
+
+def test_transparent_preview_and_consistent_image_review(app_client):
+    client, root = app_client
+    for name in ["alpha.png", "omega.png"]:
+        Image.new("RGBA", (40, 40), (12, 20, 30, 128)).save(root / name)
+    scan(client, images=True)
+    preview = client.get("/api/image", params={"path": "/alpha.png"})
+    assert preview.status_code == 200
+    with Image.open(BytesIO(preview.content)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (40, 40)
+    exact = client.get("/api/duplicates").json()["groups"][0]
+    similar = client.get("/api/similar").json()["groups"][0]
+    assert exact["recommended_keep"] == similar["best_quality_path"]
+    extra = next(f["path"] for f in exact["files"] if not f["is_recommended"])
+    assert client.post("/api/trash", json={"paths": [extra]}).json()["preview"]
+    assert client.post("/api/trash", json={"paths": [exact["recommended_keep"]]}).status_code == 409
+
+
+def test_similar_images_identify_protected_exact_copies(app_client):
+    client, root = app_client
+    for index, color in enumerate([(110, 115, 120), (120, 125, 130)]):
+        for suffix in ["", " copy"]:
+            Image.new("RGB", (32, 32), color).save(root / f"lake{index}{suffix}.png")
+    scan(client, images=True)
+    exact = client.get("/api/duplicates").json()["groups"]
+    keepers = {group["recommended_keep"] for group in exact}
+    assert len(keepers) == 2
+    similar = client.get("/api/similar").json()["groups"][0]
+    assert similar["best_quality_path"] in keepers
+    assert {f["path"] for f in similar["files"] if f["is_recommended"]} == keepers
+    selection = [f["path"] for f in similar["files"] if not f["is_best_quality"] and not f["is_recommended"]]
+    assert client.post("/api/trash", json={"paths": selection}).json()["preview"]
+
+
+def test_local_quarantine_is_reserved_even_for_explicit_paths(app_client):
+    _, root = app_client
+    local = LocalClient(str(root))
+    (root / "held.txt").write_text("test")
+    saved = local.trash_file("/held.txt", "record")
+    with pytest.raises(ValueError, match="quarantine"):
+        local.get_file_metadata("/.dbxclean-quarantine/web/record/held.txt")
+    with pytest.raises(ValueError, match="quarantine"):
+        local.list_folder("/.dbxclean-quarantine", recursive=True)
+    local.restore_file("/held.txt", saved)
+    assert (root / "held.txt").read_text() == "test"
+
+
+def test_restore_rejects_replaced_quarantine_directory(app_client):
+    _, root = app_client
+    local = LocalClient(str(root))
+    (root / "held.txt").write_text("test")
+    saved = local.trash_file("/held.txt", "record")
+    web = root / ".dbxclean-quarantine" / "web"
+    web.rename(root / "moved")
+    web.symlink_to(root / "moved", target_is_directory=True)
+    assert not local.recovery_exists(saved)
+    with pytest.raises(ValueError):
+        local.restore_file("/held.txt", saved)
+    assert not (root / "held.txt").exists()
+
+
+def test_reject_invalid_storage_mode():
+    from backend.app.config import Settings
+
+    assert Settings(storage_mode="LOCAL").storage_mode == "local"
+    with pytest.raises(ValueError, match="storage_mode"):
+        Settings(storage_mode="locla")

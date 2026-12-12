@@ -106,9 +106,14 @@ class Quarantine:
     def __init__(self, root: Path):
         self.root = Path(root).resolve()
         self.dir = self.root / QUARANTINE_DIRNAME
-        if self.dir.is_symlink():
-            raise ValueError("Quarantine directory cannot be a symlink")
         self.oplog = self.dir / OPLOG_NAME
+        self._check_log()
+
+    def _check_log(self) -> None:
+        if self.dir.is_symlink() or self.oplog.is_symlink():
+            raise ValueError("Quarantine and its log cannot be symlinks")
+        if self.oplog.exists() and not self.oplog.is_file():
+            raise ValueError("Quarantine log must be a regular file")
 
     def _record(self, entry: dict) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -117,13 +122,20 @@ class Quarantine:
 
     def hold(self, path: Path, *, digest: str, keeper: Path) -> Path:
         """Move one file into quarantine and record how to put it back."""
-        relative = path.relative_to(self.root)
-        if self.dir.is_symlink():
-            raise ValueError("Quarantine directory cannot be a symlink")
-        target = self.dir / relative
+        self._check_log()
+        if path == keeper:
+            raise ValueError("Cannot quarantine the retained copy")
+        for candidate in (path, keeper):
+            relative = candidate.relative_to(self.root)
+            if (QUARANTINE_DIRNAME in relative.parts or candidate.resolve() != candidate
+                    or not candidate.is_file() or content_hash(candidate) != digest):
+                raise ValueError(f"File changed since scan: {candidate}")
+
+        # Keep user files separate from operations.jsonl and web recovery.
+        target = self.dir / "files" / path.relative_to(self.root)
+        if target.parent.resolve() != target.parent:
+            raise ValueError("Quarantine path cannot contain symlinks")
         target.parent.mkdir(parents=True, exist_ok=True)
-        if not target.parent.resolve().is_relative_to(self.dir.resolve()):
-            raise ValueError("Quarantine path escaped its root")
 
         # Never overwrite something already quarantined under the same name.
         if target.exists():
@@ -134,20 +146,23 @@ class Quarantine:
                 counter += 1
 
         move_without_replace(path, target)
-        self._record(
-            {
+        try:
+            self._record({
                 "at": datetime.now(timezone.utc).isoformat(),
                 "action": "quarantine",
                 "from": str(path),
                 "to": str(target),
                 "digest": digest,
                 "kept": str(keeper),
-            }
-        )
+            })
+        except (OSError, KeyboardInterrupt):
+            move_without_replace(target, path)
+            raise
         return target
 
     def restore_all(self) -> list[tuple[Path, Path]]:
         """Put every quarantined file back where it came from."""
+        self._check_log()
         if not self.oplog.exists():
             return []
         restored: list[tuple[Path, Path]] = []
@@ -172,10 +187,11 @@ class Quarantine:
 
     def restore_one(self, target: Path, *, record: bool = True) -> tuple[Path, Path] | None:
         """Restore one logged file without replacing an existing destination."""
+        self._check_log()
         if not self.oplog.exists():
             return None
-        if Path(target).is_symlink():
-            raise ValueError("Recovery path cannot be a symlink")
+        if Path(target).resolve() != Path(target).absolute():
+            raise ValueError("Recovery path cannot contain symlinks")
         target = Path(target).resolve()
         if not target.is_relative_to(self.dir.resolve()):
             raise ValueError("Recovery path is outside quarantine")

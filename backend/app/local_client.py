@@ -40,6 +40,8 @@ class LocalClient:
         raw = (self.root_path / normalized) if normalized else self.root_path
         current = self.root_path
         for part in Path(normalized).parts:
+            if part.casefold() == ".dbxclean-quarantine":
+                raise ValueError("Use Recovery to access quarantine")
             current = current / part
             if current.is_symlink():
                 raise ValueError("Symlink paths are not supported")
@@ -77,7 +79,7 @@ class LocalClient:
             if recursive:
                 for dirpath, dirnames, filenames in os.walk(base_path):
                     current_dir = Path(dirpath)
-                    dirnames[:] = [name for name in dirnames if name != ".dbxclean-quarantine" and not (current_dir / name).is_symlink()]
+                    dirnames[:] = [name for name in dirnames if name.casefold() != ".dbxclean-quarantine" and not (current_dir / name).is_symlink()]
 
                     for name in dirnames:
                         full = current_dir / name
@@ -109,7 +111,7 @@ class LocalClient:
                         yield data
             else:
                 for child in base_path.iterdir():
-                    if child.name == ".dbxclean-quarantine" or child.is_symlink():
+                    if child.name.casefold() == ".dbxclean-quarantine" or child.is_symlink():
                         continue
                     name = child.name
                     if child.is_dir():
@@ -134,8 +136,8 @@ class LocalClient:
                             "is_downloadable": True,
                         }
                     yield data
-        except Exception as e:
-            raise Exception(f"Error listing folder: {str(e)}")
+        except OSError as exc:
+            raise OSError(f"Error listing folder: {exc}") from exc
 
     def is_image(self, filename: str) -> bool:
         image_extensions = {
@@ -191,10 +193,17 @@ class LocalClient:
                 print(f"THUMB DEBUG: get_image_for_analysis returned None for {path}")
                 return None
 
-            image.thumbnail((256, 256))
-            buf = io.BytesIO()
-            image.save(buf, format="JPEG")
-            return buf.getvalue()
+            with image:
+                image.thumbnail((256, 256))
+                if image.has_transparency_data:
+                    rgba = image.convert("RGBA")
+                    preview = Image.new("RGB", image.size, "white")
+                    preview.paste(rgba, mask=rgba.getchannel("A"))
+                else:
+                    preview = image.convert("RGB")
+                buf = io.BytesIO()
+                preview.save(buf, format="JPEG")
+                return buf.getvalue()
         except Exception as e:
             print(f"THUMB ERROR: failed to build thumbnail for {path}: {e}")
             return None
@@ -207,12 +216,10 @@ class LocalClient:
         return self.root_path / ".dbxclean-quarantine" / "web" / token / source.relative_to(self.root_path)
 
     def recovery_exists(self, recovery_path: str) -> bool:
-        raw_source = Path(recovery_path)
-        if raw_source.is_symlink():
-            return False
-        source = raw_source.resolve()
-        recovery_root = (self.root_path / ".dbxclean-quarantine" / "web").resolve()
-        return source.is_relative_to(recovery_root) and source.is_file()
+        source = Path(recovery_path)
+        recovery_root = self.root_path / ".dbxclean-quarantine" / "web"
+        return (source.is_relative_to(recovery_root) and source.resolve() == source
+                and source.is_file())
 
     def trash_file(self, path: str, token: str) -> str:
         source = self._to_local_path(path)
@@ -233,12 +240,8 @@ class LocalClient:
 
     def restore_file(self, path: str, recovery_path: str) -> None:
         target = self._to_local_path(path)
-        raw_source = Path(recovery_path)
-        if raw_source.is_symlink():
-            raise ValueError("Recovery file cannot be a symlink")
-        source = raw_source.resolve()
-        recovery_root = (self.root_path / ".dbxclean-quarantine" / "web").resolve()
-        if not source.is_relative_to(recovery_root) or not source.is_file():
+        source = Path(recovery_path)
+        if not self.recovery_exists(recovery_path):
             raise ValueError("Recovery file is missing or outside quarantine")
         if target.exists() or target.is_symlink():
             raise FileExistsError(str(target))

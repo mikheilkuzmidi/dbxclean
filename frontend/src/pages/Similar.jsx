@@ -22,7 +22,7 @@ function Similar({ local }) {
       const selected = {};
       result.groups?.forEach(group => {
         group.files.forEach(file => {
-          if (!file.is_best_quality) {
+          if (!file.is_best_quality && !file.is_recommended) {
             selected[file.path] = true;
           }
         });
@@ -174,7 +174,7 @@ function Similar({ local }) {
             {group.files.map((file) => (
               <div
                 key={file.path}
-                className={`group-file-item ${file.is_best_quality ? 'recommended' : ''}`}
+                className={`group-file-item ${file.is_best_quality || file.is_recommended ? 'recommended' : ''}`}
               >
                 {file.path && (
                   <div className="file-thumbnail" style={{ marginRight: '1rem' }}>
@@ -190,7 +190,7 @@ function Similar({ local }) {
                   aria-label={file.path}
                   checked={selectedFiles[file.path] || false}
                   onChange={() => toggleFileSelection(file.path)}
-                  disabled={file.is_best_quality}
+                  disabled={file.is_best_quality || file.is_recommended}
                   style={{ marginRight: '1rem' }}
                 />
                 <div style={{ flex: 1 }}>
@@ -213,9 +213,9 @@ function Similar({ local }) {
                         Quality: {Math.round(file.quality_score)}%
                       </span>
                     )}
-                    {file.is_best_quality && (
+                    {(file.is_best_quality || file.is_recommended) && (
                       <span className="badge badge-success" style={{ marginLeft: '0.5rem' }}>
-                        Best Quality
+                        {file.is_best_quality ? 'Best Quality' : 'Recommended Keep'}
                       </span>
                     )}
                   </div>
@@ -263,7 +263,7 @@ function Similar({ local }) {
                 )}
               </div>
               <p className="text-small text-secondary mt-2">
-                Best quality images (highlighted) are protected.
+                The best image and recommended exact copies are protected.
               </p>
             </div>
             <div className="modal-footer">
