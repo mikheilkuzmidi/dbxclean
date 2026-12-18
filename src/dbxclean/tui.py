@@ -26,8 +26,8 @@ RESET = "\033[0m"
 _STYLES = {
     "bold": "1",
     "dim": "2",
-    "accent": "32",
-    "focus": "1;32",
+    "accent": "36",
+    "focus": "1;36",
     "keep": "32",
     "move": "33",
     "warn": "33",

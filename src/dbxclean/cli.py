@@ -11,14 +11,15 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from dbxclean import keys, tui
+from dbxclean import __version__, keys, tui
 from dbxclean.safety import Quarantine, find_duplicates
 
 USAGE = """dbxclean - find duplicate files and set them aside safely
 
 Usage:
   dbxclean            Start the interface, choose a directory, review
-  dbxclean --help     Show this message
+  dbxclean --help, -h     Show this message
+  dbxclean --version, -v  Print the installed version and exit
   dbxclean --restore [DIRECTORY]  Put files back out of quarantine
 
 Nothing is ever deleted. Duplicates you select are moved into a quarantine
@@ -104,6 +105,9 @@ def _quarantine(root: Path, chosen, count: int, size: int) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
 
+    if args in (["-v"], ["--version"]):
+        print(__version__)
+        return 0
     if any(a in ("-h", "--help") for a in args):
         print(USAGE)
         return 0

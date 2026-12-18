@@ -22,6 +22,10 @@ uv tool install 'git+https://github.com/mikheilkuzmidi/dbxclean.git'
 
 Run `dbxclean` in a terminal. If your shell cannot find it, run `pipx ensurepath` or `uv tool update-shell` for the installer you used and reopen the terminal.
 
+### Terminal controls
+
+Use `dbxclean --help` (`-h`) for usage and `dbxclean --version` (`-v`) for the bare version number. Both work without opening a session or scanning files. The interactive display inherits the terminal background, with cyan for focus, green for success and yellow for warnings. Set `NO_COLOR=1` to turn off colour.
+
 ![Directory selection, duplicate review, quarantine, and restore](docs/dbxclean.gif)
 
 The recording shows a real terminal and a disposable folder of 28 files in five duplicate groups.
