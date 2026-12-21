@@ -55,8 +55,10 @@ numpy==1.26.3
     #   pywavelets
     #   rawpy
     #   scipy
-opentelemetry-api==1.45.3
-    # via fastapi
+opentelemetry-api==1.46.2
+    # via
+    #   -r backend/requirements.in
+    #   fastapi
 packaging==26.3
     # via stone
 pillow==13.0.0
